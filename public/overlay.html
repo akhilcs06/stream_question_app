@@ -168,6 +168,13 @@
             transition: transform 0.2s, background 0.2s;
         }
 
+        .option-card.correct {
+            background-color: var(--correct);
+            border-color: #00cec9;
+            transform: scale(1.02);
+            box-shadow: 0 0 20px rgba(0, 184, 148, 0.4);
+        }
+
         /* Highlight specific options visually if needed, but for now just static style */
 
         .option-key {
@@ -391,12 +398,14 @@
         const leaderboardList = document.getElementById('leaderboard-list');
 
         let timerInterval;
+        let currentCorrectAnswer = null; // Store for highlighting
 
         socket.on('newQuestion', (data) => {
             // Reset UI
             optionsGrid.innerHTML = '';
             optionsGrid.style.display = 'none';
             answersCount.innerHTML = '👥 0 Correct';
+            currentCorrectAnswer = data.answer; // Store answer
 
             // Set Content
             questionText.innerText = data.question;
@@ -415,10 +424,9 @@
                 data.options.forEach((opt, idx) => {
                     const div = document.createElement('div');
                     div.className = 'option-card';
-                    // Letters for keys (0->A, 1->B...) not strictly needed logically but good for UI
-                    // But wait, user might type the full text. 
-                    // Let's assume user types full text OR we implement A/B/C matching later.
-                    // For now, display just the text.
+                    div.id = `option-${idx}`;
+                    // Store option text for matching
+                    div.dataset.value = opt;
                     div.innerHTML = `<div class="option-key">${String.fromCharCode(65 + idx)}</div> ${opt}`;
                     optionsGrid.appendChild(div);
                 });
@@ -447,10 +455,33 @@
         });
 
         socket.on('questionEnded', () => {
-            questionContainer.classList.remove('visible');
+             // Highlight Correct Answer
+             if (currentCorrectAnswer && optionsGrid.children.length > 0) {
+                Array.from(optionsGrid.children).forEach(child => {
+                    const val = child.dataset.value;
+                    // Simple text match
+                    if (val === currentCorrectAnswer) {
+                        child.classList.add('correct');
+                    }
+                });
+            }
+            
+            // Wait before hiding (unless intermission event overrides this)
+            // But usually intermission event comes immediately after
+            // So we let intermission handle the delay if in autoplay mode.
+            // If manual mode, we might just hide it.
+            // Let's assume we wait 3 seconds before 'cleaning up' if no intermission comes.
             setTimeout(() => {
-                questionText.innerText = "Waiting for next question...";
-            }, 600);
+               // Only hide if we aren't already handling intermission logic which keeps it open
+               // We can check if optionsGrid is still visible
+               if (!questionText.innerText.includes('Intermission')) {
+                    questionContainer.classList.remove('visible');
+                    setTimeout(() => {
+                         if (!questionText.innerText.includes('Intermission'))
+                            questionText.innerText = "Waiting for next question...";
+                    }, 600);
+               }
+            }, 5000);
         });
 
         socket.on('correctAnswer', (data) => {
@@ -459,24 +490,70 @@
 
         socket.on('intermission', (data) => {
             // data: { seconds, nextQuestionIndex, totalQuestions }
-            questionContainer.classList.add('visible');
-            questionText.innerText = `Intermission`;
-            pointsDisplay.innerText = `Next question in ${data.seconds}s`;
-
-            // Optional: Simple visual countdown if we wanted, but text update is fine for now
-            // or reuse the timer bar? Let's hide options and just show countdown text.
-            optionsGrid.style.display = 'none';
-            categoryBadge.style.display = 'inline-block';
-            categoryBadge.innerText = `Set Progress: ${data.nextQuestionIndex - 1}/${data.totalQuestions}`;
-
-            // Simple countdown on the text
-            let remaining = data.seconds;
-            const intv = setInterval(() => {
-                remaining--;
-                if (remaining > 0) pointsDisplay.innerText = `Next question in ${remaining}s`;
-                else clearInterval(intv);
-            }, 1000);
+            
+            const REVEAL_DURATION = 3500; // 3.5 seconds to show answer
+            const isRecap = optionsGrid.style.display === 'grid'; // If grid is visible, we are likely coming from a question end
+            
+            if (isRecap) {
+                // Keep the card visible, let the user see the answer
+                setTimeout(() => {
+                   startIntermissionView(data);
+                }, REVEAL_DURATION);
+            } else {
+                startIntermissionView(data);
+            }
         });
+
+        function startIntermissionView(data) {
+             questionContainer.classList.add('visible');
+             questionText.innerText = `Intermission`;
+             pointsDisplay.innerText = `Next question in ${data.seconds}s`; // Rough initial
+             
+             optionsGrid.style.display = 'none';
+             categoryBadge.style.display = 'inline-block';
+             categoryBadge.innerText = `Set Progress: ${data.nextQuestionIndex - 1}/${data.totalQuestions}`;
+
+             // Start countdown based on remaining time (adjusting for the reveal delay if we waited)
+             // Actually backend sends 'seconds' as the TOTAL intermission time starting NOW.
+             // If we waited 3.5s, we are 3.5s into that intermission.
+             // So we should subtract the delay from the display.
+             
+             let remaining = data.seconds;
+             // If we delayed, we should conceptually account for it, but the intermission event 
+             // arrives *at the start* of intermission. 
+             // If we wait 3.5s to run this function, 'remaining' is already stale by 3.5s.
+             // So we subtract ~4s
+             
+             // Wait, AutoplayManager sends intermission THEN sets timeout.
+             // So we need to sync our local countdown.
+             
+             const now = Date.now();
+             const endTime = now + (data.seconds * 1000); 
+             
+             // BUT we just waited REVEAL_DURATION (if passed via setTimeout).
+             // Actually, the `data.seconds` was valid when event arrived.
+             // If we are inside the setTimeout, `data.seconds` is old.
+             // Simple fix: Recalculate 'remaining' inside the interval relative to when we *received* the event.
+             
+             // BETTER: ignore accurate sync for now, just count down from what's left.
+             // If we waited 3.5s, subtract 3 or 4.
+             if (optionsGrid.style.display === 'none') {
+                 // fresh intermission update
+             } else {
+                 remaining = Math.max(0, remaining - 4);
+             }
+
+             if (timerInterval) clearInterval(timerInterval); // Clear question timer if running
+
+             const intv = setInterval(() => {
+                 remaining--;
+                 if (remaining > 0) pointsDisplay.innerText = `Next question in ${remaining}s`;
+                 else {
+                     clearInterval(intv);
+                     pointsDisplay.innerText = "Get Ready!";
+                 }
+             }, 1000);
+        }
 
         socket.on('autoplayStatus', (data) => {
             if (data.active) {
