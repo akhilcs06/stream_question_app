@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stream Quiz Overlay</title>
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700;900&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --glass-bg: rgba(20, 20, 20, 0.75);
+            --glass-border: rgba(255, 255, 255, 0.15);
+            --primary: #8e44ad;
+            --secondary: #3498db;
+            --accent: #e056fd;
+            --correct: #00b894;
+            --text-main: #ffffff;
+            --text-dim: #dfe6e9;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: transparent;
+            /* OBS transparency */
+            font-family: 'Outfit', sans-serif;
+            color: var(--text-main);
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        /* Ambient Background Graphics (Behind the glass) */
+        .ambient-blob {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(80px);
+            z-index: -1;
+            opacity: 0.6;
+            animation: float 10s infinite alternate;
+        }
+
+        .blob-1 {
+            width: 500px;
+            height: 500px;
+            background: var(--primary);
+            top: -100px;
+            left: -100px;
+            animation-duration: 12s;
+        }
+
+        .blob-2 {
+            width: 400px;
+            height: 400px;
+            background: var(--secondary);
+            bottom: -50px;
+            right: -50px;
+            animation-duration: 15s;
+        }
+
+        .blob-3 {
+            width: 300px;
+            height: 300px;
+            background: var(--accent);
+            top: 20%;
+            right: 20%;
+            animation-duration: 9s;
+        }
+
+        @keyframes float {
+            0% {
+                transform: translate(0, 0) scale(1);
+            }
+
+            100% {
+                transform: translate(30px, 50px) scale(1.1);
+            }
+        }
+
+        /* --- Question Card --- */
+        #question-container {
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            padding: 40px;
+            border-radius: 24px;
+            width: 80%;
+            max-width: 900px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+            opacity: 0;
+            transform: scale(0.9);
+            transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+            position: relative;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+
+        #question-container.visible {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        .category-badge {
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            color: white;
+            padding: 6px 16px;
+            border-radius: 30px;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            font-weight: 800;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+        }
+
+        .question-text {
+            font-size: 2.8em;
+            font-weight: 800;
+            margin-bottom: 30px;
+            line-height: 1.1;
+            background: linear-gradient(to bottom, #ffffff, #e0e0e0);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
+        }
+
+        .meta-info {
+            display: flex;
+            gap: 30px;
+            color: var(--text-dim);
+            font-size: 1.1rem;
+            margin-bottom: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 8px 20px;
+            border-radius: 50px;
+        }
+
+        /* MCQ Options Grid */
+        .options-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            width: 100%;
+        }
+
+        .option-card {
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 20px;
+            border-radius: 16px;
+            font-size: 1.4rem;
+            display: flex;
+            align-items: center;
+            text-align: left;
+            transition: transform 0.2s, background 0.2s;
+        }
+
+        /* Highlight specific options visually if needed, but for now just static style */
+
+        .option-key {
+            background: linear-gradient(135deg, #ffffff, #bdc3c7);
+            color: #2c3e50;
+            width: 40px;
+            height: 40px;
+            min-width: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+            margin-right: 15px;
+            font-weight: 900;
+            font-size: 1.1rem;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+        }
+
+        /* Timer */
+        .timer-container {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 8px;
+            background: rgba(0, 0, 0, 0.3);
+        }
+
+        .timer-bar {
+            height: 100%;
+            background: linear-gradient(90deg, var(--secondary), var(--accent));
+            width: 100%;
+            box-shadow: 0 0 15px var(--accent);
+            border-radius: 0 4px 4px 0;
+        }
+
+        /* --- Notifications --- */
+        #notification-container {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column-reverse;
+            /* Newest at bottom visually if stacked, but we want top */
+            align-items: center;
+            gap: 10px;
+            z-index: 100;
+            width: 100%;
+            pointer-events: none;
+        }
+
+        .notification {
+            background: rgba(0, 184, 148, 0.9);
+            color: white;
+            padding: 12px 30px;
+            border-radius: 50px;
+            font-weight: bold;
+            font-size: 1.2rem;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+            animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), fadeOutUp 0.5s ease-in 2.5s forwards;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        @keyframes popIn {
+            from {
+                transform: scale(0.5) translateY(-20px);
+                opacity: 0;
+            }
+
+            to {
+                transform: scale(1) translateY(0);
+                opacity: 1;
+            }
+        }
+
+        @keyframes fadeOutUp {
+            to {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+        }
+
+        /* --- Leaderboard --- */
+        #leaderboard {
+            position: absolute;
+            bottom: 30px;
+            right: 30px;
+            background: rgba(15, 15, 15, 0.85);
+            /* Darker for contrast */
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 20px;
+            border-radius: 16px;
+            width: 280px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+            z-index: 5;
+            transform-origin: bottom right;
+            animation: fadeIn 1s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+            }
+
+            to {
+                opacity: 1;
+            }
+        }
+
+        .leaderboard-title {
+            color: var(--secondary);
+            text-transform: uppercase;
+            font-size: 0.85rem;
+            letter-spacing: 2px;
+            font-weight: 900;
+            margin-bottom: 15px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            padding-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .leaderboard-title svg {
+            width: 16px;
+            fill: var(--secondary);
+        }
+
+        .leaderboard-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            font-size: 1rem;
+            transition: background 0.2s;
+        }
+
+        .leaderboard-item:hover {
+            background: rgba(255, 255, 255, 0.05);
+            padding-left: 5px;
+            padding-right: 5px;
+            border-radius: 4px;
+        }
+
+        .leaderboard-item:first-child {
+            color: #f1c40f;
+            /* Gold */
+            font-weight: 800;
+            font-size: 1.2rem;
+            text-shadow: 0 0 10px rgba(241, 196, 15, 0.3);
+        }
+
+        .rank-badge {
+            width: 20px;
+            display: inline-block;
+            font-weight: 700;
+            color: var(--text-dim);
+        }
+
+        .score-pill {
+            background: rgba(255, 255, 255, 0.15);
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="ambient-blob blob-1"></div>
+    <div class="ambient-blob blob-2"></div>
+    <div class="ambient-blob blob-3"></div>
+
+    <div id="question-container">
+        <div id="category-badge" class="category-badge" style="display:none">General</div>
+        <div class="question-text" id="question-text">Waiting for next question...</div>
+
+        <div class="meta-info">
+            <span id="points-display">💎 0 Points</span>
+            <span id="answers-count">👥 0 Correct</span>
+        </div>
+
+        <div id="options-grid" class="options-grid" style="display:none">
+            <!-- Options injected here -->
+        </div>
+
+        <div class="timer-container">
+            <div class="timer-bar" id="timer-bar"></div>
+        </div>
+    </div>
+
+    <div id="notification-container"></div>
+
+    <div id="leaderboard">
+        <div class="leaderboard-title">Top Players</div>
+        <div id="leaderboard-list">
+            <!-- Items injected here -->
+        </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const socket = io();
+        const questionContainer = document.getElementById('question-container');
+        const questionText = document.getElementById('question-text');
+        const timerBar = document.getElementById('timer-bar');
+        const pointsDisplay = document.getElementById('points-display');
+        const optionsGrid = document.getElementById('options-grid');
+        const categoryBadge = document.getElementById('category-badge');
+        const answersCount = document.getElementById('answers-count');
+        const notificationContainer = document.getElementById('notification-container');
+        const leaderboardList = document.getElementById('leaderboard-list');
+
+        let timerInterval;
+
+        socket.on('newQuestion', (data) => {
+            // Reset UI
+            optionsGrid.innerHTML = '';
+            optionsGrid.style.display = 'none';
+            answersCount.innerHTML = '👥 0 Correct';
+
+            // Set Content
+            questionText.innerText = data.question;
+            pointsDisplay.innerText = `💎 ${data.points} Points`;
+
+            if (data.category) {
+                categoryBadge.innerText = data.category;
+                categoryBadge.style.display = 'inline-block';
+            } else {
+                categoryBadge.style.display = 'none';
+            }
+
+            // Handle options if MCQ
+            if (data.options && Array.isArray(data.options)) {
+                optionsGrid.style.display = 'grid';
+                data.options.forEach((opt, idx) => {
+                    const div = document.createElement('div');
+                    div.className = 'option-card';
+                    // Letters for keys (0->A, 1->B...) not strictly needed logically but good for UI
+                    // But wait, user might type the full text. 
+                    // Let's assume user types full text OR we implement A/B/C matching later.
+                    // For now, display just the text.
+                    div.innerHTML = `<div class="option-key">${String.fromCharCode(65 + idx)}</div> ${opt}`;
+                    optionsGrid.appendChild(div);
+                });
+            }
+
+            // Show Card
+            questionContainer.classList.add('visible');
+
+            // Handle Timer
+            const endTime = data.startTime + (data.durationSeconds * 1000);
+
+            if (timerInterval) clearInterval(timerInterval);
+
+            timerInterval = setInterval(() => {
+                const now = Date.now();
+                const remaining = endTime - now;
+                const percentage = Math.max(0, (remaining / (data.durationSeconds * 1000)) * 100);
+
+                timerBar.style.width = percentage + '%';
+
+                if (remaining <= 0) {
+                    clearInterval(timerInterval);
+                    timerBar.style.width = '0%';
+                }
+            }, 50); // smoother
+        });
+
+        socket.on('questionEnded', () => {
+            questionContainer.classList.remove('visible');
+            setTimeout(() => {
+                questionText.innerText = "Waiting for next question...";
+            }, 600);
+        });
+
+        socket.on('correctAnswer', (data) => {
+            showNotification(data.user);
+        });
+
+        socket.on('intermission', (data) => {
+            // data: { seconds, nextQuestionIndex, totalQuestions }
+            questionContainer.classList.add('visible');
+            questionText.innerText = `Intermission`;
+            pointsDisplay.innerText = `Next question in ${data.seconds}s`;
+
+            // Optional: Simple visual countdown if we wanted, but text update is fine for now
+            // or reuse the timer bar? Let's hide options and just show countdown text.
+            optionsGrid.style.display = 'none';
+            categoryBadge.style.display = 'inline-block';
+            categoryBadge.innerText = `Set Progress: ${data.nextQuestionIndex - 1}/${data.totalQuestions}`;
+
+            // Simple countdown on the text
+            let remaining = data.seconds;
+            const intv = setInterval(() => {
+                remaining--;
+                if (remaining > 0) pointsDisplay.innerText = `Next question in ${remaining}s`;
+                else clearInterval(intv);
+            }, 1000);
+        });
+
+        socket.on('autoplayStatus', (data) => {
+            if (data.active) {
+                // Maybe show a small indicator? 
+                // For now, newQuestion handling covers the actual question display.
+            }
+        });
+
+        socket.on('leaderboard', (data) => {
+            renderLeaderboard(data);
+        });
+
+        function showNotification(username) {
+            const div = document.createElement('div');
+            div.className = 'notification';
+            div.innerHTML = `
+                <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+                ${username}
+            `;
+            notificationContainer.appendChild(div);
+
+            setTimeout(() => {
+                div.remove();
+            }, 3500);
+        }
+
+        function renderLeaderboard(data) {
+            leaderboardList.innerHTML = '';
+            data.slice(0, 5).forEach((item, index) => {
+                const div = document.createElement('div');
+                div.className = 'leaderboard-item';
+                div.innerHTML = `
+                    <div>
+                        <span class="rank-badge">${index + 1}</span>
+                        <span>${item.userName}</span>
+                    </div>
+                    <div class="score-pill">${item.score}</div>
+                `;
+                leaderboardList.appendChild(div);
+            });
+        }
+    </script>
+</body>
+
+</html>
